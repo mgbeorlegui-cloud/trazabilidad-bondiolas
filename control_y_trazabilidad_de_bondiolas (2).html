@@ -1,0 +1,2264 @@
+<!DOCTYPE html>
+<html lang="es" class="h-full bg-stone-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control y Trazabilidad de Bondiolas</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- QRCode.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        copper: {
+                            50: '#fdf8f6',
+                            100: '#f2e8e5',
+                            500: '#c25e00',
+                            600: '#a34800',
+                            700: '#843500'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        
+        /* Print styles */
+        @media print {
+            body * { visibility: hidden; }
+            #printable-stock-report, #printable-stock-report *,
+            #printable-zebra-label, #printable-zebra-label * { 
+                visibility: visible; 
+            }
+            #printable-zebra-label {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100mm;
+                height: 60mm;
+                padding: 4mm;
+                margin: 0;
+                background: white !important;
+                color: black !important;
+                border: none !important;
+                box-shadow: none !important;
+            }
+            #printable-stock-report {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                margin: 0;
+                padding: 20px;
+                background: white !important;
+                color: black !important;
+            }
+            .no-print { display: none !important; }
+        }
+
+        .timeline-line::before {
+            content: '';
+            position: absolute;
+            top: 12px;
+            bottom: 12px;
+            left: 19px;
+            width: 2px;
+            background-color: #e7e5e4;
+        }
+
+        /* Custom scrollbars */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #d6d3d1;
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #a8a29e;
+        }
+    </style>
+</head>
+<body class="h-full text-stone-800 flex flex-col antialiased bg-stone-100 min-h-screen">
+
+    <!-- HEADER / NAVIGATION -->
+    <header class="bg-stone-900 text-stone-100 border-b border-stone-800 sticky top-0 z-30 shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <!-- Brand -->
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-600 to-orange-700 flex items-center justify-center text-white shadow-md">
+                        <i class="fa-solid font-bold text-xl fa-drumstick-bite"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-extrabold text-base sm:text-lg tracking-tight text-white flex items-center gap-2">
+                            Bondiolas Pro
+                            <span class="text-[10px] uppercase tracking-wider font-semibold bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded-full border border-amber-500/30">Trazabilidad</span>
+                        </h1>
+                        <p class="text-xs text-stone-400 hidden sm:block">Control de Salazón, Curado y Salida por Precinto</p>
+                    </div>
+                </div>
+
+                <!-- Navigation Links -->
+                <nav class="flex items-center gap-1 sm:gap-1.5 overflow-x-auto py-1">
+                    <button onclick="switchView('dashboard')" id="nav-dashboard" class="px-2.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-amber-600 text-white shadow">
+                        <i class="fa-solid fa-chart-pie"></i> <span class="hidden md:inline">Dashboard</span>
+                    </button>
+                    <button onclick="switchView('kanban')" id="nav-kanban" class="px-2.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all text-stone-300 hover:text-white hover:bg-stone-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-list-check"></i> <span class="hidden md:inline">Proceso / Kanban</span>
+                    </button>
+                    <button onclick="switchView('reports')" id="nav-reports" class="px-2.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all text-stone-300 hover:text-white hover:bg-stone-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-boxes-packing"></i> <span class="hidden md:inline">Existencias</span>
+                    </button>
+                    <button onclick="switchView('sales')" id="nav-sales" class="px-2.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all text-stone-300 hover:text-white hover:bg-stone-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-cash-register"></i> <span class="hidden md:inline">Despacho</span>
+                    </button>
+                    <button onclick="switchView('history')" id="nav-history" class="px-2.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all text-stone-300 hover:text-white hover:bg-stone-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-boxes-stacked"></i> <span class="hidden md:inline">Histórico</span>
+                    </button>
+                </nav>
+
+                <!-- Actions -->
+                <div class="flex items-center gap-2">
+                    <button onclick="openModal('modal-new-lot')" class="bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white font-bold text-xs sm:text-sm px-3 sm:px-4 py-2 rounded-xl shadow-md transition flex items-center gap-2 shrink-0">
+                        <i class="fa-solid fa-circle-plus"></i> <span class="hidden sm:inline">Ingresar Lote Verde</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT AREA -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- VIEW 1: DASHBOARD -->
+        <section id="view-dashboard" class="space-y-6">
+            <!-- Top KPI Cards -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex items-center justify-between">
+                    <div>
+                        <span class="text-xs font-bold text-stone-400 uppercase tracking-wider">Lotes en Curado</span>
+                        <h3 id="kpi-curing-lots" class="text-2xl font-black text-stone-900 mt-1">0</h3>
+                        <p class="text-[11px] text-stone-500 mt-0.5">Materia prima en salazón</p>
+                    </div>
+                    <div class="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl">
+                        <i class="fa-solid fa-flask"></i>
+                    </div>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex items-center justify-between">
+                    <div>
+                        <span class="text-xs font-bold text-stone-400 uppercase tracking-wider">Piezas en Secadero</span>
+                        <h3 id="kpi-drying-pieces" class="text-2xl font-black text-stone-900 mt-1">0</h3>
+                        <p class="text-[11px] text-stone-500 mt-0.5">Con precinto asignado</p>
+                    </div>
+                    <div class="w-12 h-12 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center text-xl">
+                        <i class="fa-solid fa-wind"></i>
+                    </div>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex items-center justify-between">
+                    <div>
+                        <span class="text-xs font-bold text-stone-400 uppercase tracking-wider">Listas para Venta</span>
+                        <h3 id="kpi-ready-pieces" class="text-2xl font-black text-stone-900 mt-1">0</h3>
+                        <p class="text-[11px] text-emerald-600 font-semibold mt-0.5">Merma óptima alcanzada</p>
+                    </div>
+                    <div class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl">
+                        <i class="fa-solid fa-check-circle"></i>
+                    </div>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50/50 to-white shadow-sm flex items-center justify-between">
+                    <div>
+                        <span class="text-xs font-bold text-amber-700 uppercase tracking-wider flex items-center gap-1">
+                            <i class="fa-solid fa-triangle-exclamation"></i> Alerta ≥21 Días
+                        </span>
+                        <h3 id="kpi-alert-21days" class="text-2xl font-black text-amber-800 mt-1">0</h3>
+                        <p class="text-[11px] text-amber-700 mt-0.5">Piezas listas p/ revisión</p>
+                    </div>
+                    <div class="w-12 h-12 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center text-xl font-bold">
+                        21d
+                    </div>
+                </div>
+            </div>
+
+            <!-- Alerts Banner (if items >= 21 days exist) -->
+            <div id="banner-alert-container" class="hidden bg-gradient-to-r from-amber-500 to-orange-600 text-white p-4 rounded-2xl shadow-md flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-xl shrink-0">
+                        <i class="fa-solid fa-bell"></i>
+                    </div>
+                    <div>
+                        <h4 class="font-bold text-sm">Aviso de Maduración (+21 Días)</h4>
+                        <p id="banner-alert-text" class="text-xs text-amber-100">Hay productos con 21 o más días en proceso listos para pesar/evaluar.</p>
+                    </div>
+                </div>
+                <button onclick="switchView('kanban')" class="bg-white text-stone-900 font-bold text-xs px-3 py-2 rounded-xl hover:bg-stone-100 transition shadow">
+                    Ver en Kanban
+                </button>
+            </div>
+
+            <!-- Dashboard Charts & Summary -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Stage Distribution Chart -->
+                <div class="lg:col-span-2 bg-white p-6 rounded-2xl border border-stone-200 shadow-sm flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-4">
+                        <div>
+                            <h3 class="font-bold text-stone-900 text-base">Distribución por Etapa de Proceso</h3>
+                            <p class="text-xs text-stone-500">Volumen total de kilos por estado del producto</p>
+                        </div>
+                        <button onclick="switchView('reports')" class="text-xs font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100 px-3 py-1.5 rounded-lg border border-amber-200 transition flex items-center gap-1">
+                            <i class="fa-solid fa-file-invoice"></i> Reporte Completo
+                        </button>
+                    </div>
+                    <div class="h-64 relative">
+                        <canvas id="chart-stages"></canvas>
+                    </div>
+                </div>
+
+                <!-- Fast Precinto Quick-Search / Sale -->
+                <div class="bg-stone-900 text-white p-6 rounded-2xl shadow-lg flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center gap-2 text-amber-400 text-xs font-extrabold uppercase tracking-widest mb-1">
+                            <i class="fa-solid fa-qrcode"></i> Despacho Rápido
+                        </div>
+                        <h3 class="text-lg font-bold text-white mb-2">Escanear o Ingresar Precinto</h3>
+                        <p class="text-xs text-stone-400 mb-4">Busca una pieza por su precinto individual para darle salida inmediata a mostrador o carnicería.</p>
+                        
+                        <div class="space-y-3">
+                            <div class="relative">
+                                <i class="fa-solid fa-tag absolute left-3.5 top-3.5 text-stone-400 text-sm"></i>
+                                <input type="text" id="quick-precinto-input" placeholder="Ej: PRC-8041" class="w-full bg-stone-800 border border-stone-700 text-white font-mono text-sm pl-10 pr-4 py-2.5 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none uppercase">
+                            </div>
+                            <button onclick="handleQuickPrecintoSearch()" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold text-sm py-2.5 rounded-xl shadow transition flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-arrow-right"></i> Buscar y Despachar
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="mt-6 pt-4 border-t border-stone-800 text-xs text-stone-400 flex items-center justify-between">
+                        <span>Precintos activos:</span>
+                        <strong id="quick-active-precintos-count" class="text-amber-400 font-mono">0</strong>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 2: KANBAN BOARD -->
+        <section id="view-kanban" class="hidden space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-stone-200 shadow-sm">
+                <div>
+                    <h2 class="font-extrabold text-stone-900 text-lg">Tablero de Control de Producción</h2>
+                    <p class="text-xs text-stone-500">Gestión de lotes verdes y piezas con precinto individual</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <input type="text" id="kanban-search" oninput="renderKanban()" placeholder="Filtrar por lote, precinto o proveedor..." class="bg-stone-50 border border-stone-200 text-xs text-stone-800 px-3 py-2 rounded-xl outline-none focus:ring-2 focus:ring-amber-500 w-full sm:w-64">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 overflow-x-auto pb-4">
+                <!-- Column 1: CURADO -->
+                <div class="bg-stone-200/60 p-3 rounded-2xl min-w-[260px] flex flex-col h-full border border-stone-300/50">
+                    <div class="flex items-center justify-between pb-2 mb-2 border-b border-stone-300">
+                        <span class="font-black text-xs text-stone-700 uppercase tracking-wider flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> 1. Salazón / Curado
+                        </span>
+                        <span id="badge-count-curado" class="text-xs font-mono font-bold bg-white px-2 py-0.5 rounded-full text-stone-700">0</span>
+                    </div>
+                    <div id="kanban-col-curado" class="space-y-3 flex-1 overflow-y-auto max-h-[calc(100vh-280px)]">
+                        <!-- Dynamic Lot Cards -->
+                    </div>
+                </div>
+
+                <!-- Column 2: ATADO -->
+                <div class="bg-stone-200/60 p-3 rounded-2xl min-w-[260px] flex flex-col h-full border border-stone-300/50">
+                    <div class="flex items-center justify-between pb-2 mb-2 border-b border-stone-300">
+                        <span class="font-black text-xs text-stone-700 uppercase tracking-wider flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span> 2. Atado y Malla
+                        </span>
+                        <span id="badge-count-atado" class="text-xs font-mono font-bold bg-white px-2 py-0.5 rounded-full text-stone-700">0</span>
+                    </div>
+                    <div id="kanban-col-atado" class="space-y-3 flex-1 overflow-y-auto max-h-[calc(100vh-280px)]">
+                        <!-- Dynamic Piece Cards -->
+                    </div>
+                </div>
+
+                <!-- Column 3: SECADO -->
+                <div class="bg-stone-200/60 p-3 rounded-2xl min-w-[260px] flex flex-col h-full border border-stone-300/50">
+                    <div class="flex items-center justify-between pb-2 mb-2 border-b border-stone-300">
+                        <span class="font-black text-xs text-stone-700 uppercase tracking-wider flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span> 3. Orea / Secadero
+                        </span>
+                        <span id="badge-count-secado" class="text-xs font-mono font-bold bg-white px-2 py-0.5 rounded-full text-stone-700">0</span>
+                    </div>
+                    <div id="kanban-col-secado" class="space-y-3 flex-1 overflow-y-auto max-h-[calc(100vh-280px)]">
+                        <!-- Dynamic Piece Cards -->
+                    </div>
+                </div>
+
+                <!-- Column 4: LISTO PARA VENTA -->
+                <div class="bg-stone-200/60 p-3 rounded-2xl min-w-[260px] flex flex-col h-full border border-stone-300/50">
+                    <div class="flex items-center justify-between pb-2 mb-2 border-b border-stone-300">
+                        <span class="font-black text-xs text-stone-700 uppercase tracking-wider flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> 4. Listo para Venta
+                        </span>
+                        <span id="badge-count-listo" class="text-xs font-mono font-bold bg-white px-2 py-0.5 rounded-full text-stone-700">0</span>
+                    </div>
+                    <div id="kanban-col-listo" class="space-y-3 flex-1 overflow-y-auto max-h-[calc(100vh-280px)]">
+                        <!-- Dynamic Piece Cards -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 3: REPORTES DE EXISTENCIAS / STOCK -->
+        <section id="view-reports" class="hidden space-y-6">
+            <!-- Header & Export Bar -->
+            <div class="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h2 class="font-extrabold text-stone-900 text-xl flex items-center gap-2">
+                        <i class="fa-solid fa-boxes-packing text-amber-600"></i> Reporte de Existencias e Inventario
+                    </h2>
+                    <p class="text-xs text-stone-500">Análisis detallado de stock en cámaras, merma acumulada y valuación de producto</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="copyStockSummaryText()" class="bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold text-xs px-3.5 py-2 rounded-xl transition flex items-center gap-2 border border-stone-200">
+                        <i class="fa-regular fa-copy"></i> Copiar Resumen
+                    </button>
+                    <button onclick="exportStockCSV()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition shadow flex items-center gap-2">
+                        <i class="fa-solid fa-file-excel"></i> Exportar CSV/Excel
+                    </button>
+                    <button onclick="printStockReport()" class="bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition shadow flex items-center gap-2">
+                        <i class="fa-solid fa-print"></i> Imprimir Reporte PDF
+                    </button>
+                </div>
+            </div>
+
+            <!-- Report Filters -->
+            <div class="bg-stone-900 text-white p-4 rounded-2xl shadow-md grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div>
+                    <label class="block font-bold text-stone-300 uppercase text-[10px] mb-1">Filtrar por Etapa</label>
+                    <select id="rpt-filter-stage" onchange="renderReportsView()" class="w-full bg-stone-800 border border-stone-700 text-white rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-amber-500">
+                        <option value="ALL">Todas las Etapas en Stock</option>
+                        <option value="CURADO">1. Salazón / Curado</option>
+                        <option value="ATADO">2. Atado y Malla</option>
+                        <option value="SECADO">3. Orea / Secadero</option>
+                        <option value="LISTO">4. Listo para Venta</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-stone-300 uppercase text-[10px] mb-1">Filtrar por Proveedor</label>
+                    <select id="rpt-filter-supplier" onchange="renderReportsView()" class="w-full bg-stone-800 border border-stone-700 text-white rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-amber-500">
+                        <option value="ALL">Todos los Proveedores</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-stone-300 uppercase text-[10px] mb-1">Filtrar por Depósito / Cámara</label>
+                    <select id="rpt-filter-deposit" onchange="renderReportsView()" class="w-full bg-stone-800 border border-stone-700 text-white rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-amber-500">
+                        <option value="ALL">Todos los Depósitos</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-stone-300 uppercase text-[10px] mb-1">Tiempo de Maduración</label>
+                    <select id="rpt-filter-days" onchange="renderReportsView()" class="w-full bg-stone-800 border border-stone-700 text-white rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-amber-500">
+                        <option value="ALL">Todos los tiempos</option>
+                        <option value="0-14">0 a 14 días (Salazón reciente)</option>
+                        <option value="15-21">15 a 21 días (Atado / Secadero inicial)</option>
+                        <option value="21+">21 días o más (Maduración avanzada)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Summary KPI Cards for Reports -->
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+                <div class="bg-white p-4 rounded-2xl border border-stone-200 shadow-sm">
+                    <span class="text-[10px] font-bold text-stone-400 uppercase">Piezas en Stock</span>
+                    <h3 id="rpt-kpi-pieces" class="text-xl font-black text-stone-900 mt-0.5">0</h3>
+                    <p class="text-[10px] text-stone-500 mt-0.5">Lotes y precintos activos</p>
+                </div>
+
+                <div class="bg-white p-4 rounded-2xl border border-stone-200 shadow-sm">
+                    <span class="text-[10px] font-bold text-stone-400 uppercase">Kilos Ingreso (Verde)</span>
+                    <h3 id="rpt-kpi-weight-green" class="text-xl font-black text-stone-900 mt-0.5">0.00 kg</h3>
+                    <p class="text-[10px] text-stone-500 mt-0.5">Peso bruto inicial</p>
+                </div>
+
+                <div class="bg-white p-4 rounded-2xl border border-amber-200 bg-amber-50/30 shadow-sm">
+                    <span class="text-[10px] font-bold text-amber-800 uppercase">Kilos Actuales Stock</span>
+                    <h3 id="rpt-kpi-weight-current" class="text-xl font-black text-amber-800 mt-0.5">0.00 kg</h3>
+                    <p class="text-[10px] text-amber-700 mt-0.5">Materia disponible hoy</p>
+                </div>
+
+                <div class="bg-white p-4 rounded-2xl border border-stone-200 shadow-sm">
+                    <span class="text-[10px] font-bold text-stone-400 uppercase">Merma Promedio</span>
+                    <h3 id="rpt-kpi-merma-avg" class="text-xl font-black text-emerald-600 mt-0.5">0.0 %</h3>
+                    <p class="text-[10px] text-stone-500 mt-0.5">Pérdida por deshidratación</p>
+                </div>
+
+                <div class="col-span-2 md:col-span-1 bg-white p-4 rounded-2xl border border-stone-200 shadow-sm">
+                    <span class="text-[10px] font-bold text-stone-400 uppercase">Valor Estimado Stock</span>
+                    <h3 id="rpt-kpi-estimated-val" class="text-xl font-black text-stone-900 mt-0.5">$ 0</h3>
+                    <p class="text-[10px] text-stone-500 mt-0.5">Ref. $14,500 / kg</p>
+                </div>
+            </div>
+
+            <!-- Breakdown Tables: Por Etapa y Por Proveedor -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Breakdown by Stage -->
+                <div class="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-3">
+                    <h3 class="font-bold text-stone-900 text-sm flex items-center justify-between">
+                        <span>Consolidado por Etapa</span>
+                        <span class="text-[10px] bg-stone-100 text-stone-600 px-2 py-0.5 rounded font-mono">Stock Activo</span>
+                    </h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-stone-50 font-bold uppercase text-[9px] text-stone-400 border-b border-stone-200">
+                                <tr>
+                                    <th class="p-2">Etapa</th>
+                                    <th class="p-2 text-center">Unidades</th>
+                                    <th class="p-2 text-right">Kg Verde</th>
+                                    <th class="p-2 text-right">Kg Actual</th>
+                                    <th class="p-2 text-right">Merma %</th>
+                                </tr>
+                            </thead>
+                            <tbody id="rpt-tbody-stages" class="divide-y divide-stone-100">
+                                <!-- Dynamic rows -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Breakdown by Supplier -->
+                <div class="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-3">
+                    <h3 class="font-bold text-stone-900 text-sm flex items-center justify-between">
+                        <span>Consolidado por Frigorífico / Proveedor</span>
+                        <span class="text-[10px] bg-stone-100 text-stone-600 px-2 py-0.5 rounded font-mono">Origen</span>
+                    </h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-stone-50 font-bold uppercase text-[9px] text-stone-400 border-b border-stone-200">
+                                <tr>
+                                    <th class="p-2">Proveedor</th>
+                                    <th class="p-2 text-center">Piezas</th>
+                                    <th class="p-2 text-right">Kg Verde</th>
+                                    <th class="p-2 text-right">Kg Actual</th>
+                                    <th class="p-2 text-right">% Participación</th>
+                                </tr>
+                            </thead>
+                            <tbody id="rpt-tbody-suppliers" class="divide-y divide-stone-100">
+                                <!-- Dynamic rows -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Detailed Inventory Items Table -->
+            <div id="printable-stock-report" class="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+                <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+                    <div>
+                        <h3 class="font-black text-stone-900 text-base">Detalle de Piezas y Lotes en Existencia</h3>
+                        <p class="text-xs text-stone-500">Listado detallado trazable para inventario físico de cámara</p>
+                    </div>
+                    <div class="text-right text-xs font-mono font-bold text-stone-500">
+                        Fecha Emisión: <span id="rpt-print-date">-</span>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-stone-900 text-stone-200 uppercase font-bold text-[10px]">
+                            <tr>
+                                <th class="p-2.5">Código / Precinto</th>
+                                <th class="p-2.5">Proveedor</th>
+                                <th class="p-2.5">Etapa</th>
+                                <th class="p-2.5">Ubicación</th>
+                                <th class="p-2.5 text-center">Días en Proc.</th>
+                                <th class="p-2.5 text-right">Kg Verde</th>
+                                <th class="p-2.5 text-right">Kg Actual</th>
+                                <th class="p-2.5 text-right">Merma %</th>
+                                <th class="p-2.5 text-right no-print">Valuación ($)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rpt-tbody-inventory" class="divide-y divide-stone-100">
+                            <!-- Dynamic Stock Inventory Rows -->
+                        </tbody>
+                        <tfoot id="rpt-tfoot-inventory" class="bg-stone-100 font-bold border-t-2 border-stone-900">
+                            <!-- Dynamic Stock Totals -->
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 4: DESPACHO / VENTAS -->
+        <section id="view-sales" class="hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Left: Quick Sell Form -->
+                <div class="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+                    <div class="border-b border-stone-100 pb-3">
+                        <h2 class="font-black text-stone-900 text-base">Registrar Salida / Venta por Precinto</h2>
+                        <p class="text-xs text-stone-500">Selecciona o busca el precinto de la pieza lista para despachar.</p>
+                    </div>
+
+                    <form id="form-sale" onsubmit="executeSale(event)" class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold text-stone-700 uppercase mb-1">Buscar o Seleccionar Precinto *</label>
+                            <select id="sale-select-piece" onchange="onSalePieceSelected()" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2.5 text-xs text-stone-800 font-mono font-bold focus:ring-2 focus:ring-amber-500 outline-none" required>
+                                <option value="">-- Seleccionar Precinto en Stock --</option>
+                            </select>
+                        </div>
+
+                        <!-- Piece Details Preview -->
+                        <div id="sale-piece-details" class="hidden bg-amber-50/60 p-3 rounded-xl border border-amber-200 text-xs space-y-1">
+                            <div class="flex justify-between font-bold text-stone-800">
+                                <span>Lote: <span id="sale-detail-lote" class="font-mono text-amber-800">-</span></span>
+                                <span>Proveedor: <span id="sale-detail-supplier" class="text-stone-600">-</span></span>
+                            </div>
+                            <div class="flex justify-between text-stone-600">
+                                <span>Peso Verde: <span id="sale-detail-pverde" class="font-mono font-bold text-stone-800">-</span></span>
+                                <span>Días Secado: <span id="sale-detail-days" class="font-bold text-amber-700">-</span></span>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-bold text-stone-700 uppercase mb-1">Peso Final Venta (Kg) *</label>
+                                <input type="number" step="0.01" id="sale-weight" oninput="calculateSaleTotal()" placeholder="Ej: 2.10" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs font-mono font-bold focus:ring-2 focus:ring-amber-500 outline-none" required>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-stone-700 uppercase mb-1">Precio por Kg ($) *</label>
+                                <input type="number" step="0.01" id="sale-price-kg" oninput="calculateSaleTotal()" placeholder="Ej: 14500" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs font-mono font-bold focus:ring-2 focus:ring-amber-500 outline-none" required>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-stone-700 uppercase mb-1">Destino de Salida / Canal *</label>
+                            <select id="sale-destination" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs text-stone-800 font-semibold focus:ring-2 focus:ring-amber-500 outline-none" required>
+                                <option value="Mostrador / Venta Directa">🏪 Mostrador / Venta Directa</option>
+                                <option value="Carnicería / Sucursal">🥩 Carnicería / Sucursal</option>
+                                <option value="Cliente Particular / Distribuidor">🚚 Cliente Particular / Distribuidor</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-stone-700 uppercase mb-1">Nombre Cliente / Observación</label>
+                            <input type="text" id="sale-client" placeholder="Ej: Juan Pérez / Sucursal Centro" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs text-stone-800 focus:ring-2 focus:ring-amber-500 outline-none">
+                        </div>
+
+                        <div class="bg-stone-900 text-white p-3 rounded-xl flex items-center justify-between font-mono">
+                            <span class="text-xs text-stone-400">Total Venta:</span>
+                            <span id="sale-total-display" class="text-lg font-black text-amber-400">$ 0.00</span>
+                        </div>
+
+                        <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-3 rounded-xl shadow transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-check-double"></i> Confirmar Salida y Registrar Venta
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Right: Sales History Table -->
+                <div class="lg:col-span-2 bg-white p-6 rounded-2xl border border-stone-200 shadow-sm flex flex-col justify-between space-y-4">
+                    <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+                        <div>
+                            <h2 class="font-black text-stone-900 text-base">Historial de Despachos y Ventas</h2>
+                            <p class="text-xs text-stone-500">Registro con precinto trazable y destino asignado</p>
+                        </div>
+                        <span id="sales-total-count" class="text-xs font-mono font-bold bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-lg border border-emerald-200">0 Ventas</span>
+                    </div>
+
+                    <div class="overflow-x-auto flex-1">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-stone-50 text-stone-400 uppercase font-bold text-[10px] border-b border-stone-200">
+                                <tr>
+                                    <th class="p-2.5">Fecha</th>
+                                    <th class="p-2.5">Precinto</th>
+                                    <th class="p-2.5">Lote</th>
+                                    <th class="p-2.5">Destino</th>
+                                    <th class="p-2.5">Peso</th>
+                                    <th class="p-2.5">Total ($)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sales-table-body" class="divide-y divide-stone-100">
+                                <!-- Dynamic Sales Rows -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 5: HISTORICO & TRAZABILIDAD -->
+        <section id="view-history" class="hidden space-y-4">
+            <div class="bg-white p-4 rounded-2xl border border-stone-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div>
+                    <h2 class="font-extrabold text-stone-900 text-lg">Registro Global de Trazabilidad</h2>
+                    <p class="text-xs text-stone-500">Consulta de lotes verdes y piezas con precinto individual</p>
+                </div>
+                <div class="flex items-center gap-2 w-full sm:w-auto">
+                    <input type="text" id="history-search" oninput="renderHistoryTable()" placeholder="Buscar por Lote, Precinto, Proveedor..." class="bg-stone-50 border border-stone-200 text-xs px-3 py-2 rounded-xl outline-none focus:ring-2 focus:ring-amber-500 w-full sm:w-80">
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-stone-900 text-stone-300 font-bold uppercase text-[10px]">
+                            <tr>
+                                <th class="p-3">Código / Precinto</th>
+                                <th class="p-3">Proveedor</th>
+                                <th class="p-3">Etapa Actual</th>
+                                <th class="p-3">Ubicación / Depósito</th>
+                                <th class="p-3">Días Proceso</th>
+                                <th class="p-3">Peso Verde</th>
+                                <th class="p-3">Peso Actual</th>
+                                <th class="p-3">Merma %</th>
+                                <th class="p-3 text-center">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-table-body" class="divide-y divide-stone-100">
+                            <!-- Dynamic History Rows -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL 1: NUEVO LOTE VERDE -->
+    <div id="modal-new-lot" class="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-stone-200 space-y-4">
+            <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center font-bold">
+                        <i class="fa-solid fa-box-open"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-black text-stone-900 text-base">Ingreso Lote Carne Verde</h3>
+                        <p class="text-xs text-stone-500">Salazón inicial masiva</p>
+                    </div>
+                </div>
+                <button onclick="closeModal('modal-new-lot')" class="text-stone-400 hover:text-stone-600 text-lg">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form id="form-new-lot" onsubmit="saveNewLot(event)" class="space-y-3">
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 uppercase mb-1">Código de Lote *</label>
+                    <input type="text" id="lot-code" required class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs font-mono font-bold uppercase focus:ring-2 focus:ring-amber-500 outline-none" placeholder="Ej: BND-2026-003">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 uppercase mb-1">Frigorífico / Proveedor *</label>
+                    <input type="text" id="lot-supplier" required class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs text-stone-800 focus:ring-2 focus:ring-amber-500 outline-none" placeholder="Ej: Frigorífico San José">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 uppercase mb-1">Cámara / Depósito Inicial *</label>
+                    <input type="text" id="lot-deposit" required class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs text-stone-800 focus:ring-2 focus:ring-amber-500 outline-none" placeholder="Ej: Depósito N° 1 - Salazón">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-stone-700 uppercase mb-1">Cantidad Piezas *</label>
+                        <input type="number" id="lot-total-pieces" min="1" required class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs font-mono font-bold focus:ring-2 focus:ring-amber-500 outline-none" placeholder="Ej: 10">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-stone-700 uppercase mb-1">Peso Total Verde (Kg) *</label>
+                        <input type="number" step="0.01" id="lot-total-weight" min="0.1" required class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs font-mono font-bold focus:ring-2 focus:ring-amber-500 outline-none" placeholder="Ej: 32.50">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 uppercase mb-1">Notas de Salazón / Mezcla Especias</label>
+                    <textarea id="lot-notes" rows="2" class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs text-stone-800 focus:ring-2 focus:ring-amber-500 outline-none" placeholder="Ej: Sal marina, nitritos, pimienta negra, pimentón dulce."></textarea>
+                </div>
+
+                <div class="pt-2 flex gap-2">
+                    <button type="button" onclick="closeModal('modal-new-lot')" class="w-1/2 bg-stone-100 text-stone-700 font-bold text-xs py-2.5 rounded-xl hover:bg-stone-200 transition">Cancelar</button>
+                    <button type="submit" class="w-1/2 bg-amber-600 text-white font-bold text-xs py-2.5 rounded-xl hover:bg-amber-500 shadow transition">Guardar Lote</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 2: ASIGNAR PRECINTOS AL SALIR DE CURADO -->
+    <div id="modal-assign-precintos" class="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-stone-200 space-y-4 max-h-[90vh] flex flex-col">
+            <div class="flex items-center justify-between border-b border-stone-100 pb-3 shrink-0">
+                <div>
+                    <h3 id="assign-modal-title" class="font-black text-stone-900 text-base">Individuación y Asignación de Precintos</h3>
+                    <p id="assign-modal-subtitle" class="text-xs text-stone-500">Pase de Curado a Atado y Secadero</p>
+                </div>
+                <button onclick="closeModal('modal-assign-precintos')" class="text-stone-400 hover:text-stone-600 text-lg">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="bg-amber-50 p-3 rounded-xl border border-amber-200 text-xs text-amber-900 flex items-center justify-between shrink-0">
+                <span>Asigna un <strong>Número de Precinto Único</strong> y el <strong>Peso Verde Individual</strong> a cada pieza.</span>
+                <button onclick="autoFillPrecintos()" class="bg-amber-600 text-white font-bold text-[10px] px-2.5 py-1 rounded-lg hover:bg-amber-700 transition">
+                    Autogenerar Precintos
+                </button>
+            </div>
+
+            <form id="form-assign-precintos" onsubmit="savePrecintoAssignment(event)" class="space-y-4 overflow-y-auto flex-1 pr-1">
+                <input type="hidden" id="assign-lot-id">
+                <div id="precinto-inputs-container" class="space-y-3">
+                    <!-- Dynamic piece rows generated via JS -->
+                </div>
+
+                <div class="pt-3 border-t border-stone-100 flex gap-2 shrink-0">
+                    <button type="button" onclick="closeModal('modal-assign-precintos')" class="w-1/2 bg-stone-100 text-stone-700 font-bold text-xs py-2.5 rounded-xl hover:bg-stone-200 transition">Cancelar</button>
+                    <button type="submit" class="w-1/2 bg-orange-600 text-white font-bold text-xs py-2.5 rounded-xl hover:bg-orange-500 shadow transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-print"></i> Guardar e Individuar Piezas
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 3: ETIQUETA ZEBRA & QR -->
+    <div id="modal-zebra-label" class="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-stone-200 space-y-4">
+            <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg bg-stone-900 text-amber-400 flex items-center justify-center font-bold">
+                        <i class="fa-solid fa-barcode"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-black text-stone-900 text-base">Etiqueta Zebra & QR</h3>
+                        <p class="text-xs text-stone-500">Formato Térmico Directo ZPL (100x60mm)</p>
+                    </div>
+                </div>
+                <button onclick="closeModal('modal-zebra-label')" class="text-stone-400 hover:text-stone-600 text-lg">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Visual Label Preview -->
+            <div class="p-3 bg-stone-100 rounded-2xl border border-stone-300 flex justify-center">
+                <div id="printable-zebra-label" class="bg-white border-2 border-stone-900 rounded-xl p-4 w-[340px] text-stone-900 shadow-md font-sans space-y-2">
+                    <div class="flex justify-between items-start border-b-2 border-stone-900 pb-2">
+                        <div>
+                            <span class="text-[9px] uppercase font-black text-stone-500">SALAZÓN ARTESANAL</span>
+                            <h4 id="lbl-lote" class="font-extrabold text-sm tracking-tight text-stone-900">BND-2026-001</h4>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[9px] uppercase font-black text-stone-500">PRECINTO N°</span>
+                            <div id="lbl-precinto" class="text-xs font-mono font-black bg-stone-900 text-white px-2 py-0.5 rounded">PRC-8041</div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-3 py-1">
+                        <div id="lbl-qrcode-container" class="w-20 h-20 bg-stone-50 p-1 border border-stone-300 rounded flex items-center justify-center shrink-0"></div>
+                        <div class="text-[11px] space-y-1 flex-1 font-semibold">
+                            <div class="flex justify-between border-b border-stone-200 pb-0.5">
+                                <span class="text-stone-500">Proveedor:</span>
+                                <span id="lbl-supplier" class="font-bold truncate max-w-[110px]">-</span>
+                            </div>
+                            <div class="flex justify-between border-b border-stone-200 pb-0.5">
+                                <span class="text-stone-500">Peso Verde:</span>
+                                <span id="lbl-pverde" class="font-mono font-bold">- kg</span>
+                            </div>
+                            <div class="flex justify-between border-b border-stone-200 pb-0.5">
+                                <span class="text-stone-500">Depósito:</span>
+                                <span id="lbl-deposit" class="font-bold truncate max-w-[110px]">-</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-stone-500">Fecha Ingreso:</span>
+                                <span id="lbl-date" class="font-mono font-bold">-</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="text-[9px] text-center font-bold uppercase bg-stone-100 py-1 rounded border border-stone-200 text-stone-600">
+                        Control de Trazabilidad & Calidad Alimentaria
+                    </div>
+                </div>
+            </div>
+
+            <!-- ZPL Code Output -->
+            <div>
+                <div class="flex justify-between items-center mb-1">
+                    <label class="text-[10px] font-extrabold uppercase text-stone-500">Código ZPL Nativo (Para Impresoras Zebra)</label>
+                    <button onclick="copyZPLCode()" class="text-[10px] text-amber-700 font-bold hover:underline">
+                        <i class="fa-regular fa-copy"></i> Copiar ZPL
+                    </button>
+                </div>
+                <textarea id="zpl-code-output" readonly rows="3" class="w-full bg-stone-900 text-amber-400 font-mono text-[10px] p-2.5 rounded-xl border border-stone-800 focus:outline-none"></textarea>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex gap-2 pt-1">
+                <button onclick="window.print()" class="w-1/2 bg-stone-900 text-white font-bold text-xs py-2.5 rounded-xl hover:bg-stone-800 shadow transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-print"></i> Imprimir Térmica (Navegador)
+                </button>
+                <button onclick="downloadZPLFile()" class="w-1/2 bg-amber-600 text-white font-bold text-xs py-2.5 rounded-xl hover:bg-amber-500 shadow transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-file-arrow-down"></i> Descargar .ZPL
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 4: TRAZABILIDAD TIMELINE -->
+    <div id="modal-traceability" class="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-stone-200 space-y-4 max-h-[90vh] flex flex-col">
+            <div class="flex items-center justify-between border-b border-stone-100 pb-3 shrink-0">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center font-bold">
+                        <i class="fa-solid fa-certificate"></i>
+                    </div>
+                    <div>
+                        <h3 id="trace-modal-code" class="font-black text-stone-900 text-base">Certificado de Trazabilidad</h3>
+                        <p class="text-xs text-stone-500">Historial completo del proceso</p>
+                    </div>
+                </div>
+                <button onclick="closeModal('modal-traceability')" class="text-stone-400 hover:text-stone-600 text-lg">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 bg-stone-50 p-3 rounded-xl border border-stone-200 text-center shrink-0">
+                <div>
+                    <span class="text-[9px] font-bold text-stone-400 uppercase">Precinto</span>
+                    <p id="trace-precinto" class="text-xs font-black text-amber-800 mt-0.5">-</p>
+                </div>
+                <div>
+                    <span class="text-[9px] font-bold text-stone-400 uppercase">Proveedor</span>
+                    <p id="trace-supplier" class="text-xs font-bold text-stone-800 mt-0.5 truncate">-</p>
+                </div>
+                <div>
+                    <span class="text-[9px] font-bold text-stone-400 uppercase">Merma Acum.</span>
+                    <p id="trace-merma-pct" class="text-xs font-black text-amber-600 mt-0.5">-</p>
+                </div>
+            </div>
+
+            <div class="relative timeline-line pl-2 pr-2 py-2 space-y-4 overflow-y-auto flex-1" id="traceability-timeline-container">
+                <!-- Dynamic timeline inserted via JS -->
+            </div>
+
+            <button onclick="closeModal('modal-traceability')" class="w-full bg-stone-900 text-white font-bold text-xs py-2.5 rounded-xl hover:bg-stone-800 transition shrink-0">
+                Cerrar Certificado
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL 5: PESAR / ACTUALIZAR PESO DE PIEZA -->
+    <div id="modal-weigh-piece" class="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-stone-200 space-y-4">
+            <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-800 flex items-center justify-center font-bold">
+                        <i class="fa-solid fa-scale-unbalanced"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-black text-stone-900 text-base">Registrar Peso y Control Merma</h3>
+                        <p class="text-xs text-stone-500">Evaluación durante Orea / Secadero</p>
+                    </div>
+                </div>
+                <button onclick="closeModal('modal-weigh-piece')" class="text-stone-400 hover:text-stone-600 text-lg">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form id="form-weigh-piece" onsubmit="savePieceWeight(event)" class="space-y-4">
+                <input type="hidden" id="weigh-piece-id">
+                
+                <div class="bg-stone-50 p-3 rounded-xl border border-stone-200 space-y-1 text-xs">
+                    <div class="flex justify-between">
+                        <span class="text-stone-500">Precinto:</span>
+                        <strong id="weigh-precinto-display" class="font-mono text-amber-800">-</strong>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-stone-500">Peso Verde Inicial:</span>
+                        <strong id="weigh-pverde-display" class="font-mono text-stone-800">- kg</strong>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-stone-500">Peso Anterior:</span>
+                        <strong id="weigh-panterior-display" class="font-mono text-stone-800">- kg</strong>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 uppercase mb-1">Nuevo Peso Registrado (Kg) *</label>
+                    <input type="number" step="0.01" id="weigh-new-weight" oninput="calculateWeighMerma()" required class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2.5 text-sm font-mono font-bold focus:ring-2 focus:ring-amber-500 outline-none" placeholder="Ej: 2.15">
+                </div>
+
+                <div class="bg-amber-50 p-3 rounded-xl border border-amber-200 text-xs flex items-center justify-between">
+                    <span class="font-bold text-stone-700">Merma Calculada:</span>
+                    <span id="weigh-merma-display" class="font-mono font-black text-amber-800 text-base">0.0 %</span>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 uppercase mb-1">Nota u Observación de Malla/Textura</label>
+                    <input type="text" id="weigh-notes" placeholder="Ej: Textura firme, buena merma de humedad." class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs text-stone-800 focus:ring-2 focus:ring-amber-500 outline-none">
+                </div>
+
+                <div class="pt-2 flex gap-2">
+                    <button type="button" onclick="closeModal('modal-weigh-piece')" class="w-1/2 bg-stone-100 text-stone-700 font-bold text-xs py-2.5 rounded-xl hover:bg-stone-200 transition">Cancelar</button>
+                    <button type="submit" class="w-1/2 bg-blue-600 text-white font-bold text-xs py-2.5 rounded-xl hover:bg-blue-500 shadow transition">Guardar Pesaje</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATIONS CONTAINER -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+    <!-- APPLICATION LOGIC SCRIPT -->
+    <script>
+        // Global State Definition
+        let state = {
+            currentView: 'dashboard',
+            lots: [],
+            sales: []
+        };
+
+        let stageChartInstance = null;
+        let activeZPLString = '';
+        const DEFAULT_PRICE_PER_KG = 14500;
+
+        // Helper function for safe text DOM insertion
+        function setSafeText(elementId, text) {
+            const el = document.getElementById(elementId);
+            if (el) el.textContent = text;
+        }
+
+        // Helper function for safe HTML DOM insertion
+        function setSafeHTML(elementId, html) {
+            const el = document.getElementById(elementId);
+            if (el) el.innerHTML = html;
+        }
+
+        // Calculate days elapsed since entry
+        function getDaysInProcess(item) {
+            if (!item || !item.history || item.history.length === 0) return 0;
+            const entryDateStr = item.history[0].date;
+            const parts = entryDateStr.split('/');
+            if (parts.length !== 3) return 0;
+            const entryDate = new Date(parts[2], parts[1] - 1, parts[0]);
+            const now = new Date();
+            const diffTime = Math.abs(now - entryDate);
+            return Math.floor(diffTime / (1000 * 60 * 60 * 24));
+        }
+
+        // Calculate Merma Percentage
+        function getMermaPercentage(initialWeight, currentWeight) {
+            if (!initialWeight || !currentWeight || initialWeight <= 0) return '0.0';
+            const merma = ((initialWeight - currentWeight) / initialWeight) * 100;
+            return merma.toFixed(1);
+        }
+
+        // Navigation between views
+        function switchView(viewName) {
+            state.currentView = viewName;
+            
+            ['dashboard', 'kanban', 'reports', 'sales', 'history'].forEach(v => {
+                const sec = document.getElementById(`view-${v}`);
+                const navBtn = document.getElementById(`nav-${v}`);
+                if (sec) sec.classList.toggle('hidden', v !== viewName);
+                if (navBtn) {
+                    if (v === viewName) {
+                        navBtn.className = "px-2.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-amber-600 text-white shadow";
+                    } else {
+                        navBtn.className = "px-2.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all text-stone-300 hover:text-white hover:bg-stone-800 flex items-center gap-1.5";
+                    }
+                }
+            });
+
+            if (viewName === 'dashboard') updateDashboard();
+            if (viewName === 'kanban') renderKanban();
+            if (viewName === 'reports') renderReportsView();
+            if (viewName === 'sales') renderSalesView();
+            if (viewName === 'history') renderHistoryTable();
+        }
+
+        // Initial Sample Data Generator
+        function loadInitialData() {
+            const saved = localStorage.getItem('bondiola_app_state');
+            if (saved) {
+                try {
+                    state = JSON.parse(saved);
+                    return;
+                } catch (e) {
+                    console.error("Error parsing saved state:", e);
+                }
+            }
+
+            // Default sample dataset
+            state.lots = [
+                {
+                    id: 'lot-batch-1',
+                    code: 'BND-2026-001',
+                    supplier: 'Frigorífico San José',
+                    deposit: 'Depósito N° 1 - Salazón',
+                    stage: 'CURADO',
+                    isBatch: true,
+                    totalPieces: 10,
+                    totalWeightKg: 30.00,
+                    history: [
+                        { stage: 'CURADO', title: 'Ingreso Lote Carne Verde (10 Piezas)', date: '01/07/2026', weight: 30.00, note: 'Salazón inicial con especias.' }
+                    ]
+                },
+                {
+                    id: 'piece-101',
+                    code: 'BND-2026-002',
+                    precinto: 'PRC-8041',
+                    supplier: 'La Pompeya S.A.',
+                    deposit: 'Cámara N° 1 - Secadero A',
+                    stage: 'SECADO',
+                    isBatch: false,
+                    initialWeightKg: 3.10,
+                    currentWeightKg: 2.25,
+                    history: [
+                        { stage: 'CURADO', title: 'Ingreso Lote Salazón', date: '25/06/2026', weight: 3.10, note: 'Salazón inicial.' },
+                        { stage: 'ATADO', title: 'Individuación y Atado', date: '28/06/2026', weight: 3.10, note: 'Precinto asignado y atado artesanal.' },
+                        { stage: 'SECADO', title: 'Ingreso a Secadero', date: '29/06/2026', weight: 3.00, note: 'Secadero A.' }
+                    ]
+                },
+                {
+                    id: 'piece-102',
+                    code: 'BND-2026-002',
+                    precinto: 'PRC-8042',
+                    supplier: 'La Pompeya S.A.',
+                    deposit: 'Cámara N° 1 - Secadero A',
+                    stage: 'LISTO',
+                    isBatch: false,
+                    initialWeightKg: 2.90,
+                    currentWeightKg: 1.90,
+                    history: [
+                        { stage: 'CURADO', title: 'Ingreso Lote Salazón', date: '20/06/2026', weight: 2.90, note: 'Salazón inicial.' },
+                        { stage: 'ATADO', title: 'Individuación y Atado', date: '23/06/2026', weight: 2.90, note: 'Atado en malla.' },
+                        { stage: 'SECADO', title: 'Ingreso a Secadero', date: '24/06/2026', weight: 2.85, note: 'Secado estante 2.' },
+                        { stage: 'LISTO', title: 'Evaluación y Aprobado Venta', date: '21/07/2026', weight: 1.90, note: 'Merma óptima (34.5%). Listo.' }
+                    ]
+                },
+                {
+                    id: 'piece-103',
+                    code: 'BND-2026-004',
+                    precinto: 'PRC-8050',
+                    supplier: 'Frigorífico Paladini',
+                    deposit: 'Cámara N° 2 - Atado',
+                    stage: 'ATADO',
+                    isBatch: false,
+                    initialWeightKg: 2.80,
+                    currentWeightKg: 2.75,
+                    history: [
+                        { stage: 'CURADO', title: 'Ingreso Salazón', date: '05/07/2026', weight: 2.80, note: 'Ingreso fresco.' },
+                        { stage: 'ATADO', title: 'Pase a Atado', date: '10/07/2026', weight: 2.75, note: 'Atado artesanal con malla sintética.' }
+                    ]
+                }
+            ];
+
+            state.sales = [
+                {
+                    id: 'sale-1',
+                    date: '22/07/2026',
+                    precinto: 'PRC-8001',
+                    code: 'BND-2026-000',
+                    destination: 'Mostrador / Venta Directa',
+                    client: 'Juan Pérez',
+                    weightKg: 1.95,
+                    priceKg: 14500,
+                    total: 28275
+                }
+            ];
+
+            saveState();
+        }
+
+        function saveState() {
+            localStorage.setItem('bondiola_app_state', JSON.stringify(state));
+        }
+
+        function updateDashboard() {
+            const curingLots = state.lots.filter(l => l.stage === 'CURADO' && l.isBatch).length;
+            const dryingPieces = state.lots.filter(l => (l.stage === 'ATADO' || l.stage === 'SECADO') && !l.isBatch).length;
+            const readyPieces = state.lots.filter(l => l.stage === 'LISTO' && !l.isBatch).length;
+
+            const alertItems = state.lots.filter(l => l.stage !== 'VENDIDO' && getDaysInProcess(l) >= 21);
+
+            setSafeText('kpi-curing-lots', curingLots);
+            setSafeText('kpi-drying-pieces', dryingPieces);
+            setSafeText('kpi-ready-pieces', readyPieces);
+            setSafeText('kpi-alert-21days', alertItems.length);
+
+            const activePrecintos = state.lots.filter(l => !l.isBatch && l.stage !== 'VENDIDO').length;
+            setSafeText('quick-active-precintos-count', activePrecintos);
+
+            const banner = document.getElementById('banner-alert-container');
+            if (banner) {
+                if (alertItems.length > 0) {
+                    banner.classList.remove('hidden');
+                    setSafeText('banner-alert-text', `Atención: Hay ${alertItems.length} lote(s)/pieza(s) con 21 días o más en proceso de curado/secado.`);
+                } else {
+                    banner.classList.add('hidden');
+                }
+            }
+
+            renderDashboardChart();
+        }
+
+        function renderDashboardChart() {
+            const ctx = document.getElementById('chart-stages');
+            if (!ctx) return;
+
+            let curadoKg = 0, atadoKg = 0, secadoKg = 0, listoKg = 0;
+
+            state.lots.forEach(l => {
+                if (l.stage === 'VENDIDO') return;
+                const kg = l.isBatch ? (l.totalWeightKg || 0) : (l.currentWeightKg || 0);
+                if (l.stage === 'CURADO') curadoKg += kg;
+                if (l.stage === 'ATADO') atadoKg += kg;
+                if (l.stage === 'SECADO') secadoKg += kg;
+                if (l.stage === 'LISTO') listoKg += kg;
+            });
+
+            if (stageChartInstance) stageChartInstance.destroy();
+
+            stageChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Curado (Salazón)', 'Atado/Malla', 'Secadero/Orea', 'Listo para Venta'],
+                    datasets: [{
+                        label: 'Kilos Totales en Stock',
+                        data: [curadoKg, atadoKg, secadoKg, listoKg],
+                        backgroundColor: ['#f59e0b', '#f97316', '#3b82f6', '#10b981'],
+                        borderRadius: 8
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+        }
+
+        function handleQuickPrecintoSearch() {
+            const query = (document.getElementById('quick-precinto-input')?.value || '').trim().toUpperCase();
+            if (!query) {
+                showToast('Ingresa un número de precinto para buscar', 'error');
+                return;
+            }
+
+            const item = state.lots.find(l => !l.isBatch && l.precinto && l.precinto.toUpperCase() === query);
+            
+            if (!item) {
+                showToast(`No se encontró ninguna pieza activa con el precinto ${query}`, 'error');
+                return;
+            }
+
+            if (item.stage === 'VENDIDO') {
+                showToast(`El precinto ${query} ya fue despachado / vendido anteriormente.`, 'warning');
+                return;
+            }
+
+            if (item.stage !== 'LISTO') {
+                showToast(`El precinto ${query} está en etapa: ${item.stage}. Pasará a Despacho.`, 'warning');
+            } else {
+                showToast(`Precinto ${query} listo para despachar!`, 'success');
+            }
+
+            switchView('sales');
+            const selectEl = document.getElementById('sale-select-piece');
+            if (selectEl) {
+                selectEl.value = item.id;
+                onSalePieceSelected();
+            }
+        }
+
+        function renderKanban() {
+            const filter = (document.getElementById('kanban-search')?.value || '').toLowerCase();
+
+            const curadoCol = document.getElementById('kanban-col-curado');
+            const atadoCol = document.getElementById('kanban-col-atado');
+            const secadoCol = document.getElementById('kanban-col-secado');
+            const listoCol = document.getElementById('kanban-col-listo');
+
+            if (!curadoCol) return;
+
+            curadoCol.innerHTML = '';
+            atadoCol.innerHTML = '';
+            secadoCol.innerHTML = '';
+            listoCol.innerHTML = '';
+
+            let counts = { CURADO: 0, ATADO: 0, SECADO: 0, LISTO: 0 };
+
+            state.lots.forEach(item => {
+                if (item.stage === 'VENDIDO') return;
+
+                const searchTarget = `${item.code} ${item.precinto || ''} ${item.supplier || ''}`.toLowerCase();
+                if (filter && !searchTarget.includes(filter)) return;
+
+                counts[item.stage] = (counts[item.stage] || 0) + 1;
+                const days = getDaysInProcess(item);
+                const isAlert21 = days >= 21;
+
+                let cardHtml = '';
+
+                if (item.isBatch && item.stage === 'CURADO') {
+                    // Batch Lot Card in Curado
+                    cardHtml = `
+                        <div class="bg-white p-3.5 rounded-xl border border-stone-200 shadow-sm space-y-2.5 relative hover:border-amber-400 transition">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <span class="font-black text-xs text-stone-900 font-mono block">${item.code}</span>
+                                    <span class="text-[10px] text-stone-500 font-semibold">${item.supplier}</span>
+                                </div>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${isAlert21 ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-stone-100 text-stone-600'}">
+                                    ${isAlert21 ? '⚠️ ' : ''}${days} días
+                                </span>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-1 bg-stone-50 p-2 rounded-lg text-[11px]">
+                                <div><span class="text-stone-400 block text-[9px] uppercase font-bold">Piezas</span><strong>${item.totalPieces} uds.</strong></div>
+                                <div><span class="text-stone-400 block text-[9px] uppercase font-bold">Peso Verde</span><strong class="font-mono text-amber-800">${item.totalWeightKg.toFixed(2)} kg</strong></div>
+                            </div>
+
+                            <div class="text-[10px] text-stone-500 flex items-center gap-1">
+                                <i class="fa-solid fa-warehouse text-stone-400"></i> <span class="truncate">${item.deposit}</span>
+                            </div>
+
+                            <div class="pt-1 flex gap-1">
+                                <button onclick="openAssignPrecintosModal('${item.id}')" class="w-full bg-orange-600 hover:bg-orange-500 text-white font-bold text-[11px] py-1.5 rounded-lg transition flex items-center justify-center gap-1 shadow-sm">
+                                    <i class="fa-solid fa-tags"></i> Individuar / Asignar Precintos
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                    curadoCol.insertAdjacentHTML('beforeend', cardHtml);
+                } else {
+                    // Individual Piece Card
+                    const merma = getMermaPercentage(item.initialWeightKg, item.currentWeightKg);
+                    
+                    let actionButtons = '';
+
+                    if (item.stage === 'ATADO') {
+                        actionButtons = `
+                            <button onclick="movePieceStage('${item.id}', 'SECADO')" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-bold text-[10px] py-1.5 rounded-lg transition flex items-center justify-center gap-1">
+                                Pas. Secadero <i class="fa-solid fa-arrow-right"></i>
+                            </button>
+                        `;
+                    } else if (item.stage === 'SECADO') {
+                        actionButtons = `
+                            <button onclick="openWeighModal('${item.id}')" class="bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold text-[10px] px-2 py-1.5 rounded-lg transition" title="Registrar Pesaje">
+                                <i class="fa-solid fa-scale-unbalanced"></i> Pesar
+                            </button>
+                            <button onclick="movePieceStage('${item.id}', 'LISTO')" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] py-1.5 rounded-lg transition flex items-center justify-center gap-1">
+                                Listo Venta <i class="fa-solid fa-check"></i>
+                            </button>
+                        `;
+                    } else if (item.stage === 'LISTO') {
+                        actionButtons = `
+                            <button onclick="quickSellPiece('${item.id}')" class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-[11px] py-1.5 rounded-lg transition flex items-center justify-center gap-1 shadow-sm">
+                                <i class="fa-solid fa-cash-register"></i> Despachar / Vender
+                            </button>
+                        `;
+                    }
+
+                    cardHtml = `
+                        <div class="bg-white p-3.5 rounded-xl border border-stone-200 shadow-sm space-y-2 relative hover:border-amber-400 transition">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <span class="text-[10px] text-stone-400 font-mono font-bold block">${item.code}</span>
+                                    <span class="text-xs font-black bg-stone-900 text-amber-400 font-mono px-1.5 py-0.5 rounded inline-block mt-0.5">${item.precinto}</span>
+                                </div>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${isAlert21 ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-stone-100 text-stone-600'}">
+                                    ${isAlert21 ? '⚠️ ' : ''}${days}d
+                                </span>
+                            </div>
+
+                            <div class="grid grid-cols-3 gap-1 bg-stone-50 p-2 rounded-lg text-center text-[10px]">
+                                <div><span class="text-stone-400 block text-[8px] uppercase">P. Verde</span><strong class="font-mono">${item.initialWeightKg.toFixed(2)}k</strong></div>
+                                <div><span class="text-stone-400 block text-[8px] uppercase">P. Actual</span><strong class="font-mono text-amber-800">${item.currentWeightKg.toFixed(2)}k</strong></div>
+                                <div><span class="text-stone-400 block text-[8px] uppercase">Merma</span><strong class="font-mono ${parseFloat(merma) >= 30 ? 'text-emerald-600 font-black' : 'text-stone-700'}">${merma}%</strong></div>
+                            </div>
+
+                            <div class="flex items-center justify-between text-[10px] text-stone-500 pt-0.5">
+                                <span class="truncate max-w-[120px]"><i class="fa-solid fa-truck-ramp-box text-stone-400"></i> ${item.supplier}</span>
+                                <div class="flex gap-1.5">
+                                    <button onclick="openZebraLabelModal('${item.id}')" class="text-stone-500 hover:text-amber-600 text-xs" title="Imprimir Etiqueta ZPL"><i class="fa-solid fa-barcode"></i></button>
+                                    <button onclick="openTraceabilityModal('${item.id}')" class="text-stone-500 hover:text-amber-600 text-xs" title="Ver Certificado Trazabilidad"><i class="fa-solid fa-receipt"></i></button>
+                                </div>
+                            </div>
+
+                            <div class="pt-1 flex gap-1">
+                                ${actionButtons}
+                            </div>
+                        </div>
+                    `;
+
+                    if (item.stage === 'ATADO') atadoCol.insertAdjacentHTML('beforeend', cardHtml);
+                    if (item.stage === 'SECADO') secadoCol.insertAdjacentHTML('beforeend', cardHtml);
+                    if (item.stage === 'LISTO') listoCol.insertAdjacentHTML('beforeend', cardHtml);
+                }
+            });
+
+            setSafeText('badge-count-curado', counts.CURADO || 0);
+            setSafeText('badge-count-atado', counts.ATADO || 0);
+            setSafeText('badge-count-secado', counts.SECADO || 0);
+            setSafeText('badge-count-listo', counts.LISTO || 0);
+        }
+
+        // ==========================================
+        // VIEW 3: REPORTES DE EXISTENCIAS / STOCK
+        // ==========================================
+        function populateReportFilterOptions() {
+            const supplierSelect = document.getElementById('rpt-filter-supplier');
+            const depositSelect = document.getElementById('rpt-filter-deposit');
+            if (!supplierSelect || !depositSelect) return;
+
+            const currSup = supplierSelect.value;
+            const currDep = depositSelect.value;
+
+            const activeLots = state.lots.filter(l => l.stage !== 'VENDIDO');
+
+            const suppliers = Array.from(new Set(activeLots.map(l => l.supplier).filter(Boolean)));
+            const deposits = Array.from(new Set(activeLots.map(l => l.deposit).filter(Boolean)));
+
+            supplierSelect.innerHTML = '<option value="ALL">Todos los Proveedores</option>';
+            suppliers.forEach(s => {
+                const opt = document.createElement('option');
+                opt.value = s;
+                opt.textContent = s;
+                supplierSelect.appendChild(opt);
+            });
+            if (suppliers.includes(currSup)) supplierSelect.value = currSup;
+
+            depositSelect.innerHTML = '<option value="ALL">Todos los Depósitos</option>';
+            deposits.forEach(d => {
+                const opt = document.createElement('option');
+                opt.value = d;
+                opt.textContent = d;
+                depositSelect.appendChild(opt);
+            });
+            if (deposits.includes(currDep)) depositSelect.value = currDep;
+        }
+
+        function renderReportsView() {
+            populateReportFilterOptions();
+
+            const stageFilter = document.getElementById('rpt-filter-stage')?.value || 'ALL';
+            const supplierFilter = document.getElementById('rpt-filter-supplier')?.value || 'ALL';
+            const depositFilter = document.getElementById('rpt-filter-deposit')?.value || 'ALL';
+            const daysFilter = document.getElementById('rpt-filter-days')?.value || 'ALL';
+
+            // Filter stock items (excluding VENDIDO)
+            const stockItems = state.lots.filter(item => {
+                if (item.stage === 'VENDIDO') return false;
+
+                if (stageFilter !== 'ALL' && item.stage !== stageFilter) return false;
+                if (supplierFilter !== 'ALL' && item.supplier !== supplierFilter) return false;
+                if (depositFilter !== 'ALL' && item.deposit !== depositFilter) return false;
+
+                const days = getDaysInProcess(item);
+                if (daysFilter === '0-14' && (days < 0 || days > 14)) return false;
+                if (daysFilter === '15-21' && (days < 15 || days > 21)) return false;
+                if (daysFilter === '21+' && days < 21) return false;
+
+                return true;
+            });
+
+            // Calculate KPIs
+            let totalPieces = 0;
+            let totalWeightGreen = 0;
+            let totalWeightCurrent = 0;
+
+            stockItems.forEach(item => {
+                if (item.isBatch) {
+                    totalPieces += item.totalPieces || 0;
+                    totalWeightGreen += item.totalWeightKg || 0;
+                    totalWeightCurrent += item.totalWeightKg || 0;
+                } else {
+                    totalPieces += 1;
+                    totalWeightGreen += item.initialWeightKg || 0;
+                    totalWeightCurrent += item.currentWeightKg || 0;
+                }
+            });
+
+            const totalMermaPct = totalWeightGreen > 0 
+                ? (((totalWeightGreen - totalWeightCurrent) / totalWeightGreen) * 100).toFixed(1) 
+                : '0.0';
+            
+            const totalEstValue = totalWeightCurrent * DEFAULT_PRICE_PER_KG;
+
+            setSafeText('rpt-kpi-pieces', `${totalPieces} uds.`);
+            setSafeText('rpt-kpi-weight-green', `${totalWeightGreen.toFixed(2)} kg`);
+            setSafeText('rpt-kpi-weight-current', `${totalWeightCurrent.toFixed(2)} kg`);
+            setSafeText('rpt-kpi-merma-avg', `${totalMermaPct} %`);
+            setSafeText('rpt-kpi-estimated-val', `$ ${totalEstValue.toLocaleString('es-AR', { maximumFractionDigits: 0 })}`);
+
+            // Render Stage Breakdown
+            renderStageBreakdown(stockItems);
+
+            // Render Supplier Breakdown
+            renderSupplierBreakdown(stockItems, totalWeightCurrent);
+
+            // Render Inventory Detail Table
+            renderInventoryTable(stockItems, totalPieces, totalWeightGreen, totalWeightCurrent, totalEstValue);
+
+            const dateEl = document.getElementById('rpt-print-date');
+            if (dateEl) dateEl.textContent = new Date().toLocaleDateString('es-AR') + ' ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function renderStageBreakdown(stockItems) {
+            const tbody = document.getElementById('rpt-tbody-stages');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+
+            const stagesMap = {
+                'CURADO': { name: '1. Salazón / Curado', pieces: 0, greenKg: 0, currentKg: 0 },
+                'ATADO': { name: '2. Atado y Malla', pieces: 0, greenKg: 0, currentKg: 0 },
+                'SECADO': { name: '3. Orea / Secadero', pieces: 0, greenKg: 0, currentKg: 0 },
+                'LISTO': { name: '4. Listo para Venta', pieces: 0, greenKg: 0, currentKg: 0 }
+            };
+
+            stockItems.forEach(item => {
+                if (stagesMap[item.stage]) {
+                    if (item.isBatch) {
+                        stagesMap[item.stage].pieces += item.totalPieces || 0;
+                        stagesMap[item.stage].greenKg += item.totalWeightKg || 0;
+                        stagesMap[item.stage].currentKg += item.totalWeightKg || 0;
+                    } else {
+                        stagesMap[item.stage].pieces += 1;
+                        stagesMap[item.stage].greenKg += item.initialWeightKg || 0;
+                        stagesMap[item.stage].currentKg += item.currentWeightKg || 0;
+                    }
+                }
+            });
+
+            Object.keys(stagesMap).forEach(key => {
+                const st = stagesMap[key];
+                const merma = st.greenKg > 0 ? (((st.greenKg - st.currentKg) / st.greenKg) * 100).toFixed(1) : '0.0';
+                const row = `
+                    <tr class="hover:bg-stone-50 transition">
+                        <td class="p-2 font-bold text-stone-800">${st.name}</td>
+                        <td class="p-2 text-center font-mono font-bold">${st.pieces}</td>
+                        <td class="p-2 text-right font-mono text-stone-600">${st.greenKg.toFixed(2)} kg</td>
+                        <td class="p-2 text-right font-mono font-bold text-amber-800">${st.currentKg.toFixed(2)} kg</td>
+                        <td class="p-2 text-right font-mono font-black ${parseFloat(merma) >= 30 ? 'text-emerald-600' : 'text-stone-700'}">${merma}%</td>
+                    </tr>
+                `;
+                tbody.insertAdjacentHTML('beforeend', row);
+            });
+        }
+
+        function renderSupplierBreakdown(stockItems, totalStockCurrentKg) {
+            const tbody = document.getElementById('rpt-tbody-suppliers');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+
+            const supplierMap = {};
+
+            stockItems.forEach(item => {
+                const sup = item.supplier || 'Sin Especificar';
+                if (!supplierMap[sup]) {
+                    supplierMap[sup] = { pieces: 0, greenKg: 0, currentKg: 0 };
+                }
+                if (item.isBatch) {
+                    supplierMap[sup].pieces += item.totalPieces || 0;
+                    supplierMap[sup].greenKg += item.totalWeightKg || 0;
+                    supplierMap[sup].currentKg += item.totalWeightKg || 0;
+                } else {
+                    supplierMap[sup].pieces += 1;
+                    supplierMap[sup].greenKg += item.initialWeightKg || 0;
+                    supplierMap[sup].currentKg += item.currentWeightKg || 0;
+                }
+            });
+
+            Object.keys(supplierMap).forEach(sup => {
+                const data = supplierMap[sup];
+                const sharePct = totalStockCurrentKg > 0 
+                    ? ((data.currentKg / totalStockCurrentKg) * 100).toFixed(1) 
+                    : '0.0';
+
+                const row = `
+                    <tr class="hover:bg-stone-50 transition">
+                        <td class="p-2 font-bold text-stone-800">${sup}</td>
+                        <td class="p-2 text-center font-mono font-bold">${data.pieces}</td>
+                        <td class="p-2 text-right font-mono text-stone-600">${data.greenKg.toFixed(2)} kg</td>
+                        <td class="p-2 text-right font-mono font-bold text-amber-800">${data.currentKg.toFixed(2)} kg</td>
+                        <td class="p-2 text-right font-mono font-semibold text-stone-700">${sharePct}%</td>
+                    </tr>
+                `;
+                tbody.insertAdjacentHTML('beforeend', row);
+            });
+        }
+
+        function renderInventoryTable(stockItems, totalPieces, totalWeightGreen, totalWeightCurrent, totalEstValue) {
+            const tbody = document.getElementById('rpt-tbody-inventory');
+            const tfoot = document.getElementById('rpt-tfoot-inventory');
+            if (!tbody || !tfoot) return;
+
+            tbody.innerHTML = '';
+
+            stockItems.forEach(item => {
+                const days = getDaysInProcess(item);
+                const isBatch = item.isBatch;
+
+                const codeStr = item.code;
+                const precintoStr = item.precinto || (isBatch ? `LOTE (${item.totalPieces} pcs)` : '-');
+                const weightGreen = isBatch ? item.totalWeightKg : item.initialWeightKg;
+                const weightCurrent = isBatch ? item.totalWeightKg : item.currentWeightKg;
+                const merma = isBatch ? '0.0' : getMermaPercentage(weightGreen, weightCurrent);
+                const itemValuation = weightCurrent * DEFAULT_PRICE_PER_KG;
+
+                let stageBadgeClass = 'bg-amber-100 text-amber-800';
+                if (item.stage === 'ATADO') stageBadgeClass = 'bg-orange-100 text-orange-800';
+                if (item.stage === 'SECADO') stageBadgeClass = 'bg-blue-100 text-blue-800';
+                if (item.stage === 'LISTO') stageBadgeClass = 'bg-emerald-100 text-emerald-800';
+
+                const row = `
+                    <tr class="hover:bg-stone-50 transition border-b border-stone-100">
+                        <td class="p-2.5">
+                            <span class="font-mono font-bold text-stone-900 block">${codeStr}</span>
+                            <span class="font-mono text-[10px] ${isBatch ? 'text-stone-500' : 'bg-stone-900 text-amber-400 font-bold px-1.5 py-0.5 rounded'}">${precintoStr}</span>
+                        </td>
+                        <td class="p-2.5 font-semibold text-stone-700">${item.supplier}</td>
+                        <td class="p-2.5">
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${stageBadgeClass}">${item.stage}</span>
+                        </td>
+                        <td class="p-2.5 text-stone-600 truncate max-w-[130px]">${item.deposit}</td>
+                        <td class="p-2.5 text-center font-mono font-bold ${days >= 21 ? 'text-amber-700' : 'text-stone-700'}">${days}d</td>
+                        <td class="p-2.5 text-right font-mono text-stone-600">${weightGreen.toFixed(2)} kg</td>
+                        <td class="p-2.5 text-right font-mono font-bold text-amber-800">${weightCurrent.toFixed(2)} kg</td>
+                        <td class="p-2.5 text-right font-mono font-black ${parseFloat(merma) >= 30 ? 'text-emerald-600' : 'text-stone-700'}">${merma}%</td>
+                        <td class="p-2.5 text-right font-mono font-bold text-stone-900 no-print">$ ${itemValuation.toLocaleString('es-AR', { maximumFractionDigits: 0 })}</td>
+                    </tr>
+                `;
+                tbody.insertAdjacentHTML('beforeend', row);
+            });
+
+            // Render Foot Summary Row
+            const mermaTotalPct = totalWeightGreen > 0 
+                ? (((totalWeightGreen - totalWeightCurrent) / totalWeightGreen) * 100).toFixed(1) 
+                : '0.0';
+
+            tfoot.innerHTML = `
+                <tr>
+                    <td colspan="4" class="p-3 text-stone-900 text-xs font-black uppercase">Totales en Existencia (${stockItems.length} registros)</td>
+                    <td class="p-3 text-center font-mono font-black text-xs text-amber-800">${totalPieces} Uds.</td>
+                    <td class="p-3 text-right font-mono font-black text-xs">${totalWeightGreen.toFixed(2)} kg</td>
+                    <td class="p-3 text-right font-mono font-black text-xs text-amber-900">${totalWeightCurrent.toFixed(2)} kg</td>
+                    <td class="p-3 text-right font-mono font-black text-xs text-emerald-700">${mermaTotalPct}%</td>
+                    <td class="p-3 text-right font-mono font-black text-xs text-stone-900 no-print">$ ${totalEstValue.toLocaleString('es-AR', { maximumFractionDigits: 0 })}</td>
+                </tr>
+            `;
+        }
+
+        function exportStockCSV() {
+            const stockItems = state.lots.filter(l => l.stage !== 'VENDIDO');
+            if (stockItems.length === 0) {
+                showToast('No hay items en stock para exportar', 'warning');
+                return;
+            }
+
+            let csvContent = "data:text/csv;charset=utf-8,";
+            csvContent += "Codigo_Lote,Precinto,Proveedor,Deposito,Etapa,Dias_Proceso,Peso_Verde_Kg,Peso_Actual_Kg,Merma_Porcentaje,Valuacion_Estimada_ARS\n";
+
+            stockItems.forEach(item => {
+                const days = getDaysInProcess(item);
+                const isBatch = item.isBatch;
+                const precinto = item.precinto || (isBatch ? `LOTE (${item.totalPieces} pcs)` : '');
+                const weightGreen = isBatch ? item.totalWeightKg : item.initialWeightKg;
+                const weightCurrent = isBatch ? item.totalWeightKg : item.currentWeightKg;
+                const merma = isBatch ? '0.0' : getMermaPercentage(weightGreen, weightCurrent);
+                const val = weightCurrent * DEFAULT_PRICE_PER_KG;
+
+                const rowStr = [
+                    `"${item.code}"`,
+                    `"${precinto}"`,
+                    `"${item.supplier}"`,
+                    `"${item.deposit}"`,
+                    `"${item.stage}"`,
+                    days,
+                    weightGreen.toFixed(2),
+                    weightCurrent.toFixed(2),
+                    merma,
+                    val.toFixed(2)
+                ].join(",");
+
+                csvContent += rowStr + "\n";
+            });
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `reporte-existencias-stock-${new Date().toISOString().slice(0,10)}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            showToast('Reporte CSV descargado con éxito', 'success');
+        }
+
+        function printStockReport() {
+            window.print();
+        }
+
+        function copyStockSummaryText() {
+            const stockItems = state.lots.filter(l => l.stage !== 'VENDIDO');
+            let totalPcs = 0, totalGreen = 0, totalCurr = 0;
+
+            stockItems.forEach(i => {
+                if (i.isBatch) {
+                    totalPcs += i.totalPieces || 0;
+                    totalGreen += i.totalWeightKg || 0;
+                    totalCurr += i.totalWeightKg || 0;
+                } else {
+                    totalPcs += 1;
+                    totalGreen += i.initialWeightKg || 0;
+                    totalCurr += i.currentWeightKg || 0;
+                }
+            });
+
+            const merma = totalGreen > 0 ? (((totalGreen - totalCurr) / totalGreen) * 100).toFixed(1) : '0.0';
+            const val = (totalCurr * DEFAULT_PRICE_PER_KG).toLocaleString('es-AR', { maximumFractionDigits: 0 });
+
+            const summaryText = `📦 *RESUMEN DE EXISTENCIAS BONDIOLAS PRO*
+Fecha: ${new Date().toLocaleDateString('es-AR')}
+-----------------------------------------
+• Total Piezas/Lotes: ${totalPcs} uds.
+• Peso Bruto Verde: ${totalGreen.toFixed(2)} kg
+• Peso Actual en Stock: ${totalCurr.toFixed(2)} kg
+• Merma Promedio: ${merma} %
+• Valuación Estimada Stock: $ ${val} ARS
+-----------------------------------------
+Generado desde Control y Trazabilidad de Bondiolas.`;
+
+            const textarea = document.createElement('textarea');
+            textarea.value = summaryText;
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+
+            showToast('Resumen ejecutivo copiado al portapapeles', 'info');
+        }
+
+        function openModal(id) {
+            const modal = document.getElementById(id);
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            const modal = document.getElementById(id);
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function saveNewLot(event) {
+            event.preventDefault();
+
+            const code = document.getElementById('lot-code')?.value.trim().toUpperCase();
+            const supplier = document.getElementById('lot-supplier')?.value.trim();
+            const deposit = document.getElementById('lot-deposit')?.value.trim();
+            const totalPieces = parseInt(document.getElementById('lot-total-pieces')?.value, 10);
+            const totalWeightKg = parseFloat(document.getElementById('lot-total-weight')?.value);
+            const notes = document.getElementById('lot-notes')?.value.trim();
+
+            if (!code || !supplier || !deposit || !totalPieces || !totalWeightKg) {
+                showToast('Por favor completa todos los campos requeridos', 'error');
+                return;
+            }
+
+            const today = new Date().toLocaleDateString('es-AR');
+
+            const newLot = {
+                id: 'lot-' + Date.now(),
+                code,
+                supplier,
+                deposit,
+                stage: 'CURADO',
+                isBatch: true,
+                totalPieces,
+                totalWeightKg,
+                history: [
+                    {
+                        stage: 'CURADO',
+                        title: `Ingreso Lote Carne Verde (${totalPieces} Piezas)`,
+                        date: today,
+                        weight: totalWeightKg,
+                        note: notes || 'Salazón inicial registrada.'
+                    }
+                ]
+            };
+
+            state.lots.unshift(newLot);
+            saveState();
+
+            closeModal('modal-new-lot');
+            document.getElementById('form-new-lot')?.reset();
+
+            showToast(`Lote ${code} ingresado correctamente en Curado`, 'success');
+            
+            if (state.currentView === 'dashboard') updateDashboard();
+            if (state.currentView === 'kanban') renderKanban();
+            if (state.currentView === 'reports') renderReportsView();
+            if (state.currentView === 'history') renderHistoryTable();
+        }
+
+        function openAssignPrecintosModal(lotId) {
+            const lot = state.lots.find(l => l.id === lotId);
+            if (!lot) return;
+
+            document.getElementById('assign-lot-id').value = lot.id;
+            setSafeText('assign-modal-title', `Individuación Lote ${lot.code}`);
+            setSafeText('assign-modal-subtitle', `${lot.supplier} - ${lot.totalPieces} piezas (${lot.totalWeightKg} kg)`);
+
+            const container = document.getElementById('precinto-inputs-container');
+            if (!container) return;
+
+            container.innerHTML = '';
+            const avgWeight = (lot.totalWeightKg / lot.totalPieces).toFixed(2);
+
+            for (let i = 1; i <= lot.totalPieces; i++) {
+                const autoPrecinto = `PRC-${Math.floor(8000 + Math.random() * 1000)}`;
+                const row = `
+                    <div class="bg-stone-50 p-2.5 rounded-xl border border-stone-200 grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
+                        <div class="text-xs font-bold text-stone-700">Pieza N° ${i}</div>
+                        <div>
+                            <input type="text" name="precinto_num_${i}" value="${autoPrecinto}" required placeholder="N° Precinto" class="w-full bg-white border border-stone-300 font-mono font-bold text-xs px-2.5 py-1.5 rounded-lg outline-none focus:ring-1 focus:ring-amber-500 uppercase">
+                        </div>
+                        <div>
+                            <input type="number" step="0.01" name="precinto_weight_${i}" value="${avgWeight}" required placeholder="Peso Verde (Kg)" class="w-full bg-white border border-stone-300 font-mono font-bold text-xs px-2.5 py-1.5 rounded-lg outline-none focus:ring-1 focus:ring-amber-500">
+                        </div>
+                    </div>
+                `;
+                container.insertAdjacentHTML('beforeend', row);
+            }
+
+            openModal('modal-assign-precintos');
+        }
+
+        function autoFillPrecintos() {
+            const inputs = document.querySelectorAll('#precinto-inputs-container input[name^="precinto_num_"]');
+            let startNum = Math.floor(8100 + Math.random() * 500);
+            inputs.forEach(inp => {
+                inp.value = `PRC-${startNum++}`;
+            });
+            showToast('Precintos re-generados automáticamente', 'info');
+        }
+
+        function savePrecintoAssignment(event) {
+            event.preventDefault();
+
+            const lotId = document.getElementById('assign-lot-id')?.value;
+            const lotIndex = state.lots.findIndex(l => l.id === lotId);
+            if (lotIndex === -1) return;
+
+            const lot = state.lots[lotIndex];
+            const container = document.getElementById('precinto-inputs-container');
+            const precintoInputs = container.querySelectorAll('input[name^="precinto_num_"]');
+            const weightInputs = container.querySelectorAll('input[name^="precinto_weight_"]');
+
+            const today = new Date().toLocaleDateString('es-AR');
+            const newPieces = [];
+
+            precintoInputs.forEach((pInp, idx) => {
+                const precintoCode = pInp.value.trim().toUpperCase();
+                const pWeight = parseFloat(weightInputs[idx].value) || (lot.totalWeightKg / lot.totalPieces);
+
+                const pieceItem = {
+                    id: `piece-${Date.now()}-${idx}`,
+                    code: lot.code,
+                    precinto: precintoCode,
+                    supplier: lot.supplier,
+                    deposit: lot.deposit,
+                    stage: 'ATADO',
+                    isBatch: false,
+                    initialWeightKg: pWeight,
+                    currentWeightKg: pWeight,
+                    history: [
+                        ...lot.history,
+                        {
+                            stage: 'ATADO',
+                            title: 'Individuación y Atado con Malla',
+                            date: today,
+                            weight: pWeight,
+                            note: `Precinto individual ${precintoCode} asignado.`
+                        }
+                    ]
+                };
+                newPieces.push(pieceItem);
+            });
+
+            // Remove parent batch lot and insert individual pieces
+            state.lots.splice(lotIndex, 1, ...newPieces);
+            saveState();
+
+            closeModal('modal-assign-precintos');
+            showToast(`Se desglosaron ${newPieces.length} piezas con precinto individual`, 'success');
+
+            if (state.currentView === 'dashboard') updateDashboard();
+            if (state.currentView === 'kanban') renderKanban();
+            if (state.currentView === 'reports') renderReportsView();
+            if (state.currentView === 'history') renderHistoryTable();
+        }
+
+        function movePieceStage(pieceId, newStage) {
+            const piece = state.lots.find(l => l.id === pieceId);
+            if (!piece) return;
+
+            const today = new Date().toLocaleDateString('es-AR');
+            piece.stage = newStage;
+
+            let stageTitle = `Cambio de Etapa a ${newStage}`;
+            if (newStage === 'SECADO') stageTitle = 'Ingreso a Cámara de Secado / Orea';
+            if (newStage === 'LISTO') stageTitle = 'Evaluación Aprobada: Listo para Venta';
+
+            piece.history.push({
+                stage: newStage,
+                title: stageTitle,
+                date: today,
+                weight: piece.currentWeightKg,
+                note: `Avanzado manualmente en tablero Kanban.`
+            });
+
+            saveState();
+            showToast(`Pieza ${piece.precinto || piece.code} movida a ${newStage}`, 'success');
+
+            if (state.currentView === 'dashboard') updateDashboard();
+            if (state.currentView === 'kanban') renderKanban();
+            if (state.currentView === 'reports') renderReportsView();
+            if (state.currentView === 'history') renderHistoryTable();
+        }
+
+        function openWeighModal(pieceId) {
+            const piece = state.lots.find(l => l.id === pieceId);
+            if (!piece) return;
+
+            document.getElementById('weigh-piece-id').value = piece.id;
+            setSafeText('weigh-precinto-display', piece.precinto);
+            setSafeText('weigh-pverde-display', `${piece.initialWeightKg.toFixed(2)} kg`);
+            setSafeText('weigh-panterior-display', `${piece.currentWeightKg.toFixed(2)} kg`);
+
+            const weightInput = document.getElementById('weigh-new-weight');
+            if (weightInput) weightInput.value = piece.currentWeightKg;
+
+            calculateWeighMerma();
+            openModal('modal-weigh-piece');
+        }
+
+        function calculateWeighMerma() {
+            const pieceId = document.getElementById('weigh-piece-id')?.value;
+            const piece = state.lots.find(l => l.id === pieceId);
+            if (!piece) return;
+
+            const newW = parseFloat(document.getElementById('weigh-new-weight')?.value) || 0;
+            const merma = getMermaPercentage(piece.initialWeightKg, newW);
+            setSafeText('weigh-merma-display', `${merma} %`);
+        }
+
+        function savePieceWeight(event) {
+            event.preventDefault();
+
+            const pieceId = document.getElementById('weigh-piece-id')?.value;
+            const piece = state.lots.find(l => l.id === pieceId);
+            if (!piece) return;
+
+            const newW = parseFloat(document.getElementById('weigh-new-weight')?.value);
+            const notes = document.getElementById('weigh-notes')?.value.trim();
+
+            if (!newW || newW <= 0) {
+                showToast('Ingresa un peso válido', 'error');
+                return;
+            }
+
+            const merma = getMermaPercentage(piece.initialWeightKg, newW);
+            const today = new Date().toLocaleDateString('es-AR');
+
+            piece.currentWeightKg = newW;
+            piece.history.push({
+                stage: piece.stage,
+                title: `Control de Peso (Merma: ${merma}%)`,
+                date: today,
+                weight: newW,
+                note: notes || `Nuevo peso registrado en secadero.`
+            });
+
+            saveState();
+            closeModal('modal-weigh-piece');
+            showToast(`Peso actualizado a ${newW.toFixed(2)} kg (Merma ${merma}%)`, 'success');
+
+            if (state.currentView === 'dashboard') updateDashboard();
+            if (state.currentView === 'kanban') renderKanban();
+            if (state.currentView === 'reports') renderReportsView();
+            if (state.currentView === 'history') renderHistoryTable();
+        }
+
+        function openZebraLabelModal(itemId) {
+            const item = state.lots.find(l => l.id === itemId);
+            if (!item) return;
+
+            const precintoStr = item.precinto || item.code;
+            const dateStr = item.history[0]?.date || 'HOY';
+
+            setSafeText('lbl-lote', item.code);
+            setSafeText('lbl-precinto', precintoStr);
+            setSafeText('lbl-supplier', item.supplier);
+            setSafeText('lbl-pverde', `${(item.initialWeightKg || item.totalWeightKg).toFixed(2)} kg`);
+            setSafeText('lbl-deposit', item.deposit);
+            setSafeText('lbl-date', dateStr);
+
+            // Generate QR Code
+            const qrContainer = document.getElementById('lbl-qrcode-container');
+            if (qrContainer) {
+                qrContainer.innerHTML = '';
+                new QRCode(qrContainer, {
+                    text: `BONDIOLA|${item.code}|${precintoStr}|${item.supplier}`,
+                    width: 72,
+                    height: 72,
+                    colorDark: "#000000",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            }
+
+            // Generate ZPL String
+            activeZPLString = generateZPLCode(item);
+            const zplArea = document.getElementById('zpl-code-output');
+            if (zplArea) zplArea.value = activeZPLString;
+
+            openModal('modal-zebra-label');
+        }
+
+        function generateZPLCode(item) {
+            const precinto = item.precinto || item.code;
+            const weight = (item.initialWeightKg || item.totalWeightKg).toFixed(2);
+            const date = item.history[0]?.date || 'HOY';
+
+            return `^XA
+^PW800
+^LL480
+^FO50,30^A0N,28,28^FDSALAZON ARTESANAL - BONDIOLA^FS
+^FO50,65^A0N,38,38^FD${item.code}^FS
+^FO480,30^A0N,22,22^FDPRECINTO N^FS
+^FO480,55^A0N,38,38^FD${precinto}^FS
+^FO50,110^GB700,3,3^FS
+^FO50,135^A0N,24,24^FDProveedor: ${item.supplier}^FS
+^FO50,170^A0N,24,24^FDPeso Verde: ${weight} kg^FS
+^FO50,205^A0N,24,24^FDDeposito: ${item.deposit}^FS
+^FO50,240^A0N,24,24^FDFecha Ingreso: ${date}^FS
+^FO480,125^BQN,2,5^FDQA,BONDIOLA|${item.code}|${precinto}^FS
+^FO50,380^GB700,2,2^FS
+^FO50,400^A0N,20,20^FDCONTROL DE TRAZABILIDAD Y CALIDAD ALIMENTARIA^FS
+^XZ`;
+        }
+
+        function copyZPLCode() {
+            if (!activeZPLString) return;
+            const textarea = document.createElement('textarea');
+            textarea.value = activeZPLString;
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+            showToast('Código ZPL copiado al portapapeles', 'success');
+        }
+
+        function downloadZPLFile() {
+            if (!activeZPLString) return;
+            const blob = new Blob([activeZPLString], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `etiqueta-zebra-${Date.now()}.zpl`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Archivo .ZPL descargado', 'info');
+        }
+
+        function openTraceabilityModal(itemId) {
+            const item = state.lots.find(l => l.id === itemId);
+            if (!item) return;
+
+            const precintoStr = item.precinto || item.code;
+            const merma = getMermaPercentage(item.initialWeightKg, item.currentWeightKg);
+
+            setSafeText('trace-modal-code', `Trazabilidad ${item.code}`);
+            setSafeText('trace-precinto', precintoStr);
+            setSafeText('trace-supplier', item.supplier);
+            setSafeText('trace-merma-pct', `${merma}%`);
+
+            const container = document.getElementById('traceability-timeline-container');
+            if (!container) return;
+
+            container.innerHTML = '';
+
+            item.history.forEach((h, idx) => {
+                const nodeHtml = `
+                    <div class="relative flex items-start gap-3">
+                        <div class="w-8 h-8 rounded-full bg-amber-600 text-white flex items-center justify-center font-bold text-xs shrink-0 z-10 shadow">
+                            ${idx + 1}
+                        </div>
+                        <div class="bg-stone-50 p-3 rounded-xl border border-stone-200 flex-1 space-y-1">
+                            <div class="flex justify-between items-center text-xs">
+                                <strong class="text-stone-900 font-bold">${h.title}</strong>
+                                <span class="text-[10px] font-mono bg-stone-200 text-stone-700 px-1.5 py-0.5 rounded">${h.date}</span>
+                            </div>
+                            <p class="text-[11px] text-stone-600">${h.note || ''}</p>
+                            <div class="text-[10px] text-amber-800 font-mono font-bold pt-1">
+                                Peso registrado: ${h.weight ? h.weight.toFixed(2) + ' kg' : 'N/D'}
+                            </div>
+                        </div>
+                    </div>
+                `;
+                container.insertAdjacentHTML('beforeend', nodeHtml);
+            });
+
+            openModal('modal-traceability');
+        }
+
+        function quickSellPiece(pieceId) {
+            switchView('sales');
+            const selectEl = document.getElementById('sale-select-piece');
+            if (selectEl) {
+                selectEl.value = pieceId;
+                onSalePieceSelected();
+            }
+        }
+
+        function renderSalesView() {
+            const selectEl = document.getElementById('sale-select-piece');
+            if (!selectEl) return;
+
+            selectEl.innerHTML = '<option value="">-- Seleccionar Precinto en Stock --</option>';
+
+            const readyPieces = state.lots.filter(l => !l.isBatch && l.stage !== 'VENDIDO');
+
+            readyPieces.forEach(p => {
+                const option = document.createElement('option');
+                option.value = p.id;
+                option.textContent = `${p.precinto || p.code} - Lote ${p.code} (${p.currentWeightKg.toFixed(2)} kg)`;
+                selectEl.appendChild(option);
+            });
+
+            renderSalesTable();
+        }
+
+        function onSalePieceSelected() {
+            const pieceId = document.getElementById('sale-select-piece')?.value;
+            const piece = state.lots.find(l => l.id === pieceId);
+            const detailsBox = document.getElementById('sale-piece-details');
+
+            if (!piece) {
+                if (detailsBox) detailsBox.classList.add('hidden');
+                return;
+            }
+
+            if (detailsBox) detailsBox.classList.remove('hidden');
+
+            setSafeText('sale-detail-lote', piece.code);
+            setSafeText('sale-detail-supplier', piece.supplier);
+            setSafeText('sale-detail-pverde', `${piece.initialWeightKg.toFixed(2)} kg`);
+            setSafeText('sale-detail-days', `${getDaysInProcess(piece)} días`);
+
+            const weightInput = document.getElementById('sale-weight');
+            if (weightInput) weightInput.value = piece.currentWeightKg.toFixed(2);
+
+            const priceInput = document.getElementById('sale-price-kg');
+            if (priceInput && !priceInput.value) priceInput.value = DEFAULT_PRICE_PER_KG;
+
+            calculateSaleTotal();
+        }
+
+        function calculateSaleTotal() {
+            const weight = parseFloat(document.getElementById('sale-weight')?.value) || 0;
+            const price = parseFloat(document.getElementById('sale-price-kg')?.value) || 0;
+            const total = weight * price;
+
+            setSafeText('sale-total-display', `$ ${total.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+        }
+
+        function executeSale(event) {
+            event.preventDefault();
+
+            const pieceId = document.getElementById('sale-select-piece')?.value;
+            const piece = state.lots.find(l => l.id === pieceId);
+
+            if (!piece) {
+                showToast('Selecciona un precinto válido', 'error');
+                return;
+            }
+
+            const weight = parseFloat(document.getElementById('sale-weight')?.value);
+            const price = parseFloat(document.getElementById('sale-price-kg')?.value);
+            const destination = document.getElementById('sale-destination')?.value;
+            const client = document.getElementById('sale-client')?.value.trim();
+
+            if (!weight || !price || !destination) {
+                showToast('Completa todos los datos de la venta', 'error');
+                return;
+            }
+
+            const total = weight * price;
+            const today = new Date().toLocaleDateString('es-AR');
+
+            const saleRecord = {
+                id: 'sale-' + Date.now(),
+                date: today,
+                precinto: piece.precinto || piece.code,
+                code: piece.code,
+                destination,
+                client: client || 'General',
+                weightKg: weight,
+                priceKg: price,
+                total
+            };
+
+            state.sales.unshift(saleRecord);
+
+            // Mark piece as VENDIDO
+            piece.stage = 'VENDIDO';
+            piece.history.push({
+                stage: 'VENDIDO',
+                title: 'Despacho y Salida Registrada',
+                date: today,
+                weight: weight,
+                note: `Destino: ${destination}. Cliente: ${client || 'General'}. Total: $${total.toFixed(2)}`
+            });
+
+            saveState();
+
+            document.getElementById('form-sale')?.reset();
+            document.getElementById('sale-piece-details')?.classList.add('hidden');
+            setSafeText('sale-total-display', '$ 0.00');
+
+            showToast(`Venta confirmada para precinto ${saleRecord.precinto}`, 'success');
+
+            renderSalesView();
+            if (state.currentView === 'dashboard') updateDashboard();
+        }
+
+        function renderSalesTable() {
+            const tbody = document.getElementById('sales-table-body');
+            if (!tbody) return;
+
+            tbody.innerHTML = '';
+            setSafeText('sales-total-count', `${state.sales.length} Ventas`);
+
+            state.sales.forEach(s => {
+                const row = `
+                    <tr class="hover:bg-stone-50 transition">
+                        <td class="p-2.5 font-mono text-stone-500">${s.date}</td>
+                        <td class="p-2.5 font-mono font-bold text-amber-800">${s.precinto}</td>
+                        <td class="p-2.5 font-mono text-stone-600">${s.code}</td>
+                        <td class="p-2.5 font-medium text-stone-800">${s.destination}</td>
+                        <td class="p-2.5 font-mono font-bold">${s.weightKg.toFixed(2)} kg</td>
+                        <td class="p-2.5 font-mono font-black text-emerald-600">$ ${s.total.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</td>
+                    </tr>
+                `;
+                tbody.insertAdjacentHTML('beforeend', row);
+            });
+        }
+
+        function renderHistoryTable() {
+            const tbody = document.getElementById('history-table-body');
+            const search = (document.getElementById('history-search')?.value || '').toLowerCase();
+            if (!tbody) return;
+
+            tbody.innerHTML = '';
+
+            state.lots.forEach(item => {
+                const searchTarget = `${item.code} ${item.precinto || ''} ${item.supplier || ''} ${item.stage}`.toLowerCase();
+                if (search && !searchTarget.includes(search)) return;
+
+                const days = getDaysInProcess(item);
+                const isBatch = item.isBatch;
+                const weightVerde = isBatch ? item.totalWeightKg : item.initialWeightKg;
+                const weightActual = isBatch ? item.totalWeightKg : item.currentWeightKg;
+                const merma = isBatch ? '0.0' : getMermaPercentage(weightVerde, weightActual);
+
+                let stageBadgeClass = 'bg-amber-100 text-amber-800';
+                if (item.stage === 'ATADO') stageBadgeClass = 'bg-orange-100 text-orange-800';
+                if (item.stage === 'SECADO') stageBadgeClass = 'bg-blue-100 text-blue-800';
+                if (item.stage === 'LISTO') stageBadgeClass = 'bg-emerald-100 text-emerald-800';
+                if (item.stage === 'VENDIDO') stageBadgeClass = 'bg-stone-800 text-white';
+
+                const row = `
+                    <tr class="hover:bg-stone-50 transition border-b border-stone-100">
+                        <td class="p-3">
+                            <span class="font-mono font-bold text-stone-900 block">${item.code}</span>
+                            ${item.precinto ? `<span class="font-mono text-[10px] bg-stone-900 text-amber-400 font-bold px-1.5 py-0.5 rounded">${item.precinto}</span>` : '<span class="text-[10px] text-stone-400">Lote Masivo</span>'}
+                        </td>
+                        <td class="p-3 font-semibold text-stone-700">${item.supplier}</td>
+                        <td class="p-3">
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${stageBadgeClass}">${item.stage}</span>
+                        </td>
+                        <td class="p-3 text-stone-600 truncate max-w-[140px]">${item.deposit}</td>
+                        <td class="p-3 font-mono font-bold text-stone-700">${days} días</td>
+                        <td class="p-3 font-mono font-semibold">${weightVerde.toFixed(2)} kg</td>
+                        <td class="p-3 font-mono font-bold text-amber-800">${weightActual.toFixed(2)} kg</td>
+                        <td class="p-3 font-mono font-black ${parseFloat(merma) >= 30 ? 'text-emerald-600' : 'text-stone-700'}">${merma}%</td>
+                        <td class="p-3 text-center">
+                            <div class="flex items-center justify-center gap-2">
+                                <button onclick="openZebraLabelModal('${item.id}')" class="p-1.5 text-stone-600 hover:text-amber-600 transition" title="Etiqueta Zebra ZPL"><i class="fa-solid fa-barcode"></i></button>
+                                <button onclick="openTraceabilityModal('${item.id}')" class="p-1.5 text-stone-600 hover:text-amber-600 transition" title="Certificado Trazabilidad"><i class="fa-solid fa-receipt"></i></button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                tbody.insertAdjacentHTML('beforeend', row);
+            });
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                warning: 'bg-amber-600 text-white',
+                info: 'bg-stone-900 text-white'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `${colors[type] || colors.info} p-3 rounded-xl shadow-xl text-xs font-bold flex items-center justify-between pointer-events-auto transition-all transform translate-y-2 opacity-0`;
+            toast.innerHTML = `
+                <span>${message}</span>
+                <button onclick="this.parentElement.remove()" class="ml-2 text-white/80 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            `;
+
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            }, 10);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        // Initialize application on window load
+        window.onload = function () {
+            loadInitialData();
+            switchView('dashboard');
+        };
+    </script>
+</body>
+</html>
